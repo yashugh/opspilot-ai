@@ -7,13 +7,21 @@ from starlette.concurrency import run_in_threadpool
 
 from backend.incidents.detector import detect_incident
 from backend.monitoring.context import request_id
+from backend.monitoring.evidence import (
+    start_collection,
+    stop_collection
+)
 from backend.monitoring.logger import get_logger
 
 
 logger = get_logger("api")
 
 
-async def record_failure(request: Request, current_id: str, status: int):
+async def record_failure(
+    request: Request,
+    current_id: str,
+    status: int
+):
     try:
         await run_in_threadpool(
             detect_incident,
@@ -34,7 +42,8 @@ async def record_failure(request: Request, current_id: str, status: int):
 
 async def track_request(request: Request, call_next):
     current_id = uuid4().hex
-    token = request_id.set(current_id)
+    request_token = request_id.set(current_id)
+    evidence_token = start_collection()
     started_at = perf_counter()
 
     try:
@@ -69,4 +78,5 @@ async def track_request(request: Request, call_next):
         return response
 
     finally:
-        request_id.reset(token)
+        stop_collection(evidence_token)
+        request_id.reset(request_token)

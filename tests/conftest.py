@@ -30,6 +30,17 @@ def isolated_incidents(monkeypatch):
                 """
             )
 
+            connection.exec_driver_sql(
+                """
+                CREATE TEMPORARY TABLE incident_evidence (
+                    LIKE public.incident_evidence INCLUDING ALL,
+                    FOREIGN KEY (incident_id)
+                        REFERENCES incidents(incident_id)
+                )
+                ON COMMIT DROP
+                """
+            )
+
             test_sessions = sessionmaker(
                 bind=connection,
                 join_transaction_mode="create_savepoint"

@@ -1,7 +1,15 @@
-from sqlalchemy import ForeignKey, Identity, func
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Index, String, Text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    String,
+    Text,
+    func
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.database import Base
@@ -45,6 +53,7 @@ class IncidentRecord(Base):
         Index("ix_incidents_status_created_at", "status", "created_at")
     )
 
+
 class IncidentHistory(Base):
     __tablename__ = "incident_history"
 
@@ -80,5 +89,36 @@ class IncidentHistory(Base):
             "ix_history_incident_changed_at",
             "incident_id",
             "changed_at"
+        )
+    )
+
+
+class IncidentEvidence(Base):
+    __tablename__ = "incident_evidence"
+
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.incident_id"),
+        primary_key=True
+    )
+    sequence: Mapped[int] = mapped_column(
+        primary_key=True,
+        autoincrement=False
+    )
+    service: Mapped[str] = mapped_column(String(100))
+    event: Mapped[str] = mapped_column(String(100))
+    level: Mapped[str] = mapped_column(String(10))
+    message: Mapped[str] = mapped_column(Text)
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True)
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "sequence >= 1",
+            name="ck_evidence_positive_sequence"
+        ),
+        CheckConstraint(
+            "level IN ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL')",
+            name="ck_evidence_log_level"
         )
     )

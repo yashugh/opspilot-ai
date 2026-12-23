@@ -6,11 +6,21 @@ from sqlalchemy.dialects.postgresql import insert
 from backend.database import SessionLocal
 from backend.incidents.lifecycle import IncidentStatus, validate_transition
 from backend.incidents.models import Incident
-from backend.incidents.tables import IncidentHistory, IncidentRecord
+from backend.incidents.tables import (
+    IncidentEvidence,
+    IncidentHistory,
+    IncidentRecord
+)
+from backend.monitoring.evidence import EvidenceEvent
 
 
 class IncidentRepository:
-    def add(self, incident: Incident) -> Incident:
+    def add(
+        self,
+        incident: Incident,
+        *,
+        evidence: tuple[EvidenceEvent, ...] = ()
+    ) -> Incident:
         statement = (
             insert(IncidentRecord)
             .values(**asdict(incident))
@@ -28,13 +38,27 @@ class IncidentRepository:
                     IncidentRecord.request_id == incident.request_id
                 )
                 record = session.execute(query).scalar_one()
-            else:
-                session.add(IncidentHistory(
+                return self._to_incident(record)
+
+            session.add(IncidentHistory(
+                incident_id=record.incident_id,
+                previous_status=None,
+                new_status=record.status,
+                changed_at=record.created_at
+            ))
+
+            session.add_all(
+                IncidentEvidence(
                     incident_id=record.incident_id,
-                    previous_status=None,
-                    new_status=record.status,
-                    changed_at=record.created_at
-                ))
+                    sequence=sequence,
+                    service=item.service,
+                    event=item.event,
+                    level=item.level,
+                    message=item.message,
+                    timestamp=item.timestamp
+                )
+                for sequence, item in enumerate(evidence, start=1)
+            )
 
             return self._to_incident(record)
 
@@ -138,6 +162,22 @@ class IncidentRepository:
                 select(IncidentHistory)
                 .where(IncidentHistory.incident_id == incident_id)
                 .order_by(IncidentHistory.id)
+            )
+
+            return list(session.scalars(query))
+
+    def get_evidence(
+        self,
+        incident_id: str
+    ) -> list[IncidentEvidence] | None:
+        with SessionLocal() as session:
+            if session.get(IncidentRecord, incident_id) is None:
+                return None
+
+            query = (
+                select(IncidentEvidence)
+                .where(IncidentEvidence.incident_id == incident_id)
+                .order_by(IncidentEvidence.sequence)
             )
 
             return list(session.scalars(query))

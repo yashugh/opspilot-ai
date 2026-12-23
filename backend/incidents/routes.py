@@ -33,6 +33,18 @@ class HistoryEntry(BaseModel):
     changed_at: datetime
 
 
+class EvidenceEntry(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    incident_id: str
+    sequence: int
+    service: str
+    event: str
+    level: str
+    message: str
+    timestamp: datetime
+
+
 @router.get("/", response_model=list[Incident])
 def list_incidents(
     status: IncidentStatus | None = None,
@@ -80,6 +92,23 @@ def get_incident_history(incident_id: str):
         )
 
     return history
+
+
+@router.get(
+    "/{incident_id}/evidence",
+    response_model=list[EvidenceEntry],
+    responses={404: {"description": "Incident not found"}}
+)
+def get_incident_evidence(incident_id: str):
+    evidence = incident_repository.get_evidence(incident_id)
+
+    if evidence is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found"
+        )
+
+    return evidence
 
 
 @router.patch(

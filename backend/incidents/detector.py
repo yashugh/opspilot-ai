@@ -1,6 +1,6 @@
-
 from backend.incidents.models import Incident
 from backend.incidents.repository import incident_repository
+from backend.monitoring.evidence import get_events
 from backend.monitoring.logger import get_logger
 
 
@@ -13,7 +13,7 @@ def detect_incident(
     path: str,
     status_code: int
 ) -> Incident | None:
-    if status_code < 500:
+    if not 500 <= status_code < 600:
         return None
 
     severity = "high" if status_code == 503 else "medium"
@@ -30,10 +30,13 @@ def detect_incident(
         status_code=status_code
     )
 
-    incident = incident_repository.add(incident)
+    evidence = get_events()
+    incident = incident_repository.add(incident, evidence=evidence)
 
     logger.warning(
-        f"Incident detected: {incident.incident_id}",
+        "Incident detected: %s (%d evidence events collected)",
+        incident.incident_id,
+        len(evidence),
         extra={
             "event": "incident_detected",
             "status_code": status_code
