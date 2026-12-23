@@ -1,0 +1,60 @@
+{
+  "requests": 400,
+  "concurrency": 6,
+  "elapsed_seconds": 16.759,
+  "completed_per_second": 23.87,
+  "all": {
+    "n": 400,
+    "mean_ms": 244.2,
+    "p95_ms": 667.65,
+    "p99_ms": 811.07
+  },
+  "by_scenario": {
+    "healthy": {
+      "n": 100,
+      "mean_ms": 91.03,
+      "p95_ms": 164.6,
+      "p99_ms": 178.56
+    },
+    "inventory": {
+      "n": 100,
+      "mean_ms": 100.02,
+      "p95_ms": 226.65,
+      "p99_ms": 547.26
+    },
+    "payment": {
+      "n": 100,
+      "mean_ms": 149.04,
+      "p95_ms": 257.67,
+      "p99_ms": 566.9
+    },
+    "slow": {
+      "n": 100,
+      "mean_ms": 636.7,
+      "p95_ms": 731.58,
+      "p99_ms": 929.23
+    }
+  },
+  "stored_incidents": 300,
+  "stored_events": 1600,
+  "group_query_ms": 70.98,
+  "groups": [
+    [
+      "payment",
+      "timeout",
+      100
+    ],
+    [
+      "inventory",
+      "unavailable",
+      100
+    ],
+    [
+      "payment",
+      "unavailable",
+      100
+    ]
+  ],
+  "errors": {},
+  "passed": true
+}
