@@ -3,6 +3,11 @@ from dataclasses import dataclass
 from decimal import Decimal
 from uuid import uuid4
 
+from backend.monitoring.logger import get_logger
+
+
+logger = get_logger("payment")
+
 
 @dataclass(frozen=True)
 class PaymentResult:
@@ -22,11 +27,27 @@ def process_payment(
     if not amount.is_finite() or amount <= 0:
         raise ValueError("Payment amount must be positive")
 
+    logger.info(
+        "Processing payment",
+        extra={"event": "payment_started"}
+    )
+
     if simulate_failure:
+        logger.error(
+            "Payment gateway is unavailable",
+            extra={"event": "payment_failed"}
+        )
         raise PaymentError("Payment gateway is unavailable")
 
-    return PaymentResult(
+    payment = PaymentResult(
         transaction_id=uuid4().hex,
         status="completed",
         amount=amount
     )
+
+    logger.info(
+        "Payment completed",
+        extra={"event": "payment_completed"}
+    )
+
+    return payment

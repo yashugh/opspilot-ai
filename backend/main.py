@@ -4,6 +4,7 @@ from decimal import Decimal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.monitoring.middleware import track_request
 from backend.services.order_service import create_order
 from backend.services.payment_service import PaymentError
 
@@ -13,6 +14,8 @@ app = FastAPI(
     description="Intelligent Software Incident Investigation Platform",
     version="0.1.0"
 )
+
+app.middleware("http")(track_request)
 
 
 class OrderRequest(BaseModel):
