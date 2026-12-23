@@ -1,6 +1,6 @@
 from dataclasses import asdict
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from backend.database import SessionLocal
@@ -38,10 +38,47 @@ class IncidentRepository:
 
             return self._to_incident(record)
 
-    def get_all(self) -> list[Incident]:
-        query = select(IncidentRecord).order_by(
-            IncidentRecord.created_at.desc(),
-            IncidentRecord.incident_id.desc()
+    def get_all(
+        self,
+        *,
+        status: IncidentStatus | None = None,
+        severity: str | None = None,
+        service: str | None = None,
+        search: str | None = None,
+        limit: int = 20,
+        offset: int = 0
+    ) -> list[Incident]:
+        query = select(IncidentRecord)
+
+        if status is not None:
+            query = query.where(IncidentRecord.status == status.value)
+
+        if severity is not None:
+            query = query.where(IncidentRecord.severity == severity)
+
+        if service is not None:
+            query = query.where(IncidentRecord.service == service)
+
+        if search and search.strip():
+            term = search.strip()
+
+            query = query.where(
+                or_(
+                    IncidentRecord.title.icontains(term, autoescape=True),
+                    IncidentRecord.description.icontains(term, autoescape=True),
+                    IncidentRecord.request_id == term,
+                    IncidentRecord.incident_id == term
+                )
+            )
+
+        query = (
+            query
+            .order_by(
+                IncidentRecord.created_at.desc(),
+                IncidentRecord.incident_id.desc()
+            )
+            .limit(limit)
+            .offset(offset)
         )
 
         with SessionLocal() as session:
@@ -77,17 +114,22 @@ class IncidentRepository:
             validate_transition(current, status)
 
             record.status = status.value
+
             session.add(IncidentHistory(
                 incident_id=incident_id,
                 previous_status=current.value,
                 new_status=status.value,
                 notes=notes
             ))
+
             session.flush()
 
             return self._to_incident(record)
 
-    def get_history(self, incident_id: str) -> list[IncidentHistory] | None:
+    def get_history(
+        self,
+        incident_id: str
+    ) -> list[IncidentHistory] | None:
         with SessionLocal() as session:
             if session.get(IncidentRecord, incident_id) is None:
                 return None
@@ -97,6 +139,7 @@ class IncidentRepository:
                 .where(IncidentHistory.incident_id == incident_id)
                 .order_by(IncidentHistory.id)
             )
+
             return list(session.scalars(query))
 
     @staticmethod
