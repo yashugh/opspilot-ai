@@ -4,6 +4,7 @@ from decimal import Decimal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.incidents.routes import router as incident_router
 from backend.monitoring.middleware import track_request
 from backend.services.order_service import create_order
 from backend.services.payment_service import PaymentError
@@ -16,6 +17,7 @@ app = FastAPI(
 )
 
 app.middleware("http")(track_request)
+app.include_router(incident_router)
 
 
 class OrderRequest(BaseModel):
@@ -41,7 +43,14 @@ def health_check():
     }
 
 
-@app.post("/orders", status_code=201)
+@app.post(
+    "/orders",
+    status_code=201,
+    responses={
+        400: {"description": "Invalid order"},
+        503: {"description": "Payment gateway unavailable"}
+    }
+)
 def submit_order(request: OrderRequest):
     try:
         return create_order(

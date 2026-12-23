@@ -1,9 +1,11 @@
 
+import logging
 from time import perf_counter
 from uuid import uuid4
 
 from fastapi import Request
 
+from backend.incidents.detector import detect_incident
 from backend.monitoring.context import request_id
 from backend.monitoring.logger import get_logger
 
@@ -23,7 +25,7 @@ async def track_request(request: Request, call_next):
         response.headers["X-Request-ID"] = current_id
 
         logger.log(
-            40 if response.status_code >= 500 else 20,
+            logging.ERROR if response.status_code >= 500 else logging.INFO,
             f"{request.method} {request.url.path}",
             extra={
                 "event": "request_completed",
@@ -32,13 +34,31 @@ async def track_request(request: Request, call_next):
             }
         )
 
+        detect_incident(
+            request_id=current_id,
+            method=request.method,
+            path=request.url.path,
+            status_code=response.status_code
+        )
+
         return response
 
     except Exception:
         logger.exception(
             "Unhandled request error",
-            extra={"event": "request_failed", "status_code": 500}
+            extra={
+                "event": "request_failed",
+                "status_code": 500
+            }
         )
+
+        detect_incident(
+            request_id=current_id,
+            method=request.method,
+            path=request.url.path,
+            status_code=500
+        )
+
         raise
 
     finally:
