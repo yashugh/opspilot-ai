@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpsPilot · Failure lab</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1015;color:#f1f5f6;font:15px system-ui;margin:0}
+main{max-width:1060px;padding:24px;margin:auto}
+header,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid #28323b;padding-bottom:22px;font-size:20px;letter-spacing:-.7px}
+small,label,code{font:12px monospace;letter-spacing:1px;color:#9cabb9}
+em{font-style:normal;color:#70dfbc}h1{font-size:clamp(32px,5vw,52px);letter-spacing:-2px;margin:35px 0 6px}
+p{line-height:1.6;color:#afbfcb;margin:6px 0 20px}nav{justify-content:flex-start;margin:26px 0}
+button,select{background:#19222d;color:inherit;border:1px solid #374756;border-radius:7px;font:inherit;padding:11px 16px;cursor:pointer}
+button:hover{border-color:#70dfbc}button:disabled{opacity:.55;cursor:wait}
+#run{background:#70dfbc;color:#071a15;font-weight:700}
+article,aside{background:#111921;border:1px solid #263440;border-radius:13px;padding:23px;min-width:0}
+section{display:grid;grid-template-columns:1.55fr 1fr;gap:16px}
+h2{margin:10px 0;font-size:23px;letter-spacing:-.6px}
+#trace{margin:18px 0;overflow-wrap:anywhere}
+#flow{display:flex;align-items:center;margin:25px 0;gap:7px}
+#flow span{flex:1;text-align:center;border:1px solid #394652;padding:16px 0;border-radius:9px;color:#91a5b6}
+#flow span.ok{color:#70dfbc;border-color:#418b7a;background:#122d2a}
+#flow span.bad{color:#ff978b;border-color:#a95852;background:#322228}
+#flow span.busy{color:#f8cd80;border-color:#ac8f57}
+ol{padding:0;margin:20px 0;min-height:250px}li{display:grid;grid-template-columns:32px 90px 1fr auto;align-items:center;padding:13px 0;border-top:1px solid #293744;font-size:13px}
+input{accent-color:#70dfbc}input[type=range]{width:100%}
+aside label{display:block;margin:20px 0;cursor:pointer;letter-spacing:0;font:14px system-ui}
+#status{color:#f8cd80}#ref{color:#70dfbc;margin:15px 0}
+@media(max-width:760px){section{display:block}aside{margin-top:16px}main{padding:12px}article,aside{padding:14px}li{grid-template-columns:24px 70px 1fr}li small{grid-column:3}#flow{font-size:12px}}
+</style>
+<main>
+<header><b><em>◈</em> OpsPilot</b><small>01 / FAILURE LAB &nbsp; · &nbsp; LOCAL</small></header>
+<h1>One error. <em>Three causes.</em></h1>
+<p>Break a dependency, replay the checkout and see which clue explains the failure.</p>
+<nav><select id="scenario" aria-label="Failure scenario">
+<option value="slow">Payment · slow response</option><option value="inventory">Inventory · unavailable</option>
+<option value="payment">Payment · unavailable</option><option value="healthy">Healthy checkout</option></select>
+<button id="run">Run checkout ↗</button><button id="control">Run healthy control</button></nav>
+<div id="status" role="status">Choose a scenario to capture a trace.</div>
+<div id="trace"><code id="identifier"></code></div>
+<section><article>
+<div class="line"><small>CHECKOUT / CALL ORDER</small><button id="replay" disabled>▷ Replay</button></div>
+<div id="flow"><span>Order</span>→<span>Inventory</span>→<span>Payment</span></div>
+<input id="step" type="range" min="1" max="1" value="1" disabled aria-label="Event number">
+<ol id="events"></ol>
+<small>Elapsed time from checkout start · playback by event</small>
+</article>
+<aside><small>DIAGNOSIS / RULES</small>
+<h2 id="finding">Awaiting evidence</h2><div id="ref"></div>
+<p id="reason">The analyzer receives observed events only. The selected fault stays outside its input.</p>
+<label><input id="hide" type="checkbox" disabled> Hide dependency evidence</label>
+<hr style="border:1px solid #28333f">
+<h2>What’s still unknown?</h2>
+<p id="unknown">A failed checkout alone cannot tell us which dependency failed.</p>
+<small id="saved"></small>
+</aside></section>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+let data,timer;
+const step=byId('step'), hide=byId('hide'), replay=byId('replay');
+function draw(){
+ const visible=data.events.slice(0,+step.value).filter(e=>!hide.checked||e.service==='order');
+ const list=byId('events');
+ list.replaceChildren();
+ for(const e of visible){
+  const row=document.createElement('li');
+  for(const [tag,value] of [['code','#'+e.sequence],['b',e.service],['span',e.message],['small',e.elapsed_ms+' ms']]){
+   const cell=document.createElement(tag);cell.textContent=value;row.append(cell);
+  }
+  list.append(row);
+ }
+ for(const node of document.querySelectorAll('#flow span')){
+  const last=visible.filter(e=>e.service===node.textContent.toLowerCase()).at(-1);
+  node.className=!last?'':['confirmed','success'].includes(last.event)?'ok':['called','started'].includes(last.event)?'busy':'bad';
+ }
+ const finished=+step.value===data.events.length;
+ const f=data.finding;
+ const known=finished&&f&&f.evidence.length&&!hide.checked;
+ byId('finding').textContent=!finished?'Replaying…':!f?'Checkout confirmed':known?f.service.toUpperCase()+' · '+f.symptom:'Insufficient evidence';
+ byId('ref').textContent=known?'Supported by event #'+f.evidence[0]:'';
+ byId('reason').textContent=!finished?'Waiting for checkout to finish.':!f?'The control request succeeded.':known?f.next_check:'Checkout failed. Restore dependency evidence to look for the first failure.';
+ byId('unknown').textContent=!finished?'Later events are hidden during replay.':!f?'One successful request does not prove sustained recovery.':known?'The observed symptom does not establish why the dependency failed.':'HTTP 503 alone cannot identify a failing dependency.';
+}
+async function run(fault){
+ clearInterval(timer);
+ byId('status').textContent='Calling local services…';
+ for(const el of document.querySelectorAll('button,select,input'))el.disabled=true;
+ try{
+  const response=await fetch('/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fault})});
+  if(!response.ok)throw Error('Lab returned HTTP '+response.status);
+  data=await response.json();
+  byId('status').textContent='Checkout HTTP '+data.status+'   /   '+data.events.at(-1).elapsed_ms+' ms';
+  byId('identifier').textContent='REQUEST  '+data.request_id;
+  byId('saved').textContent=data.incident_id?'Saved incident '+data.incident_id:'No incident saved for this run';
+  hide.checked=false;step.max=data.events.length;step.value=step.max;draw();
+ }catch(error){byId('status').textContent=error.message+' · Check the lab terminal. Any visible trace is from the previous run.'}
+ finally{for(const el of document.querySelectorAll('button,select,input'))el.disabled=!data&&[hide,step,replay].includes(el)}
+}
+byId('run').onclick=()=>run(byId('scenario').value);
+byId('control').onclick=()=>{byId('scenario').value='healthy';run('healthy')};
+hide.onchange=draw;
+step.oninput=()=>{clearInterval(timer);draw()};
+replay.onclick=()=>{
+ clearInterval(timer);step.value=1;draw();
+ timer=setInterval(()=>{step.stepUp();draw();if(step.value===step.max)clearInterval(timer)},480);
+};
+</script>
+</html>

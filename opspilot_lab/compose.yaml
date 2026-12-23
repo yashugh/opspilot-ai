@@ -1,0 +1,19 @@
+name: opspilot-lab
+x-worker: &worker
+  image: python:3.11-alpine
+  command: ["python", "-B", "/worker.py", "0.0.0.0", "8080"]
+  volumes:
+    - ./worker.py:/worker.py:ro
+  read_only: true
+  healthcheck:
+    test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), 1).close()"]
+    interval: 3s
+    timeout: 2s
+    retries: 10
+services:
+  inventory:
+    <<: *worker
+    ports: ["127.0.0.1:18101:8080"]
+  payment:
+    <<: *worker
+    ports: ["127.0.0.1:18102:8080"]
