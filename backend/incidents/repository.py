@@ -1,42 +1,67 @@
+from dataclasses import asdict
 
-from threading import Lock
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
+from backend.database import SessionLocal
 from backend.incidents.models import Incident
+from backend.incidents.tables import IncidentRecord
 
 
 class IncidentRepository:
-    def __init__(self):
-        self._incidents: dict[str, Incident] = {}
-        self._lock = Lock()
-
     def add(self, incident: Incident) -> Incident:
-        with self._lock:
-            existing = self._incidents.get(incident.request_id)
+        statement = (
+            insert(IncidentRecord)
+            .values(**asdict(incident))
+            .on_conflict_do_nothing(
+                index_elements=[IncidentRecord.request_id]
+            )
+            .returning(IncidentRecord)
+        )
 
-            if existing is not None:
-                return existing
+        with SessionLocal.begin() as session:
+            record = session.scalar(statement)
 
-            self._incidents[incident.request_id] = incident
-            return incident
+            if record is None:
+                query = select(IncidentRecord).where(
+                    IncidentRecord.request_id == incident.request_id
+                )
+                record = session.execute(query).scalar_one()
+
+            return self._to_incident(record)
 
     def get_all(self) -> list[Incident]:
-        with self._lock:
-            return sorted(
-                self._incidents.values(),
-                key=lambda incident: incident.created_at,
-                reverse=True
-            )
+        query = select(IncidentRecord).order_by(
+            IncidentRecord.created_at.desc(),
+            IncidentRecord.incident_id.desc()
+        )
+
+        with SessionLocal() as session:
+            records = session.scalars(query)
+            return [self._to_incident(record) for record in records]
 
     def get_by_id(self, incident_id: str) -> Incident | None:
-        with self._lock:
-            return next(
-                (
-                    incident
-                    for incident in self._incidents.values()
-                    if incident.incident_id == incident_id
-                ),
-                None
-            )
+        with SessionLocal() as session:
+            record = session.get(IncidentRecord, incident_id)
+
+            if record is None:
+                return None
+
+            return self._to_incident(record)
+
+    @staticmethod
+    def _to_incident(record: IncidentRecord) -> Incident:
+        return Incident(
+            incident_id=record.incident_id,
+            request_id=record.request_id,
+            service=record.service,
+            title=record.title,
+            description=record.description,
+            severity=record.severity,
+            status_code=record.status_code,
+            status=record.status,
+            created_at=record.created_at
+        )
 
 
 incident_repository = IncidentRepository()
