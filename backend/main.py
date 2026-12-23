@@ -1,4 +1,4 @@
-
+from backend.incidents.group_routes import router as group_router
 from decimal import Decimal
 
 from fastapi import FastAPI, HTTPException
@@ -18,6 +18,7 @@ app = FastAPI(
 
 app.middleware("http")(track_request)
 app.include_router(incident_router)
+app.include_router(group_router)
 
 
 class OrderRequest(BaseModel):
