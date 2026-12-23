@@ -1,5 +1,7 @@
+from datetime import datetime
+
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.incidents.lifecycle import (
     IncidentStatus,
@@ -13,7 +15,21 @@ router = APIRouter(prefix="/incidents", tags=["Incidents"])
 
 
 class StatusUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     status: IncidentStatus
+    notes: str | None = Field(default=None, min_length=1, max_length=2000)
+
+
+class HistoryEntry(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    incident_id: str
+    previous_status: IncidentStatus | None
+    new_status: IncidentStatus
+    notes: str | None
+    changed_at: datetime
 
 
 @router.get("/", response_model=list[Incident])
@@ -34,6 +50,19 @@ def get_incident(incident_id: str):
     return incident
 
 
+@router.get(
+    "/{incident_id}/history",
+    response_model=list[HistoryEntry],
+    responses={404: {"description": "Incident not found"}}
+)
+def get_incident_history(incident_id: str):
+    history = incident_repository.get_history(incident_id)
+    if history is None:
+        raise HTTPException(status_code=404, detail="Incident not found")
+
+    return history
+
+
 @router.patch(
     "/{incident_id}/status",
     response_model=Incident,
@@ -48,7 +77,7 @@ def update_incident_status(
 ):
     try:
         incident = incident_repository.update_status(
-            incident_id, request.status
+            incident_id, request.status, notes=request.notes
         )
     except InvalidStatusTransition as error:
         raise HTTPException(

@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from backend.database import SessionLocal
 from backend.incidents.lifecycle import IncidentStatus, validate_transition
 from backend.incidents.models import Incident
-from backend.incidents.tables import IncidentRecord
+from backend.incidents.tables import IncidentHistory, IncidentRecord
 
 
 class IncidentRepository:
@@ -28,6 +28,13 @@ class IncidentRepository:
                     IncidentRecord.request_id == incident.request_id
                 )
                 record = session.execute(query).scalar_one()
+            else:
+                session.add(IncidentHistory(
+                    incident_id=record.incident_id,
+                    previous_status=None,
+                    new_status=record.status,
+                    changed_at=record.created_at
+                ))
 
             return self._to_incident(record)
 
@@ -53,7 +60,8 @@ class IncidentRepository:
     def update_status(
         self,
         incident_id: str,
-        status: IncidentStatus
+        status: IncidentStatus,
+        notes: str | None = None
     ) -> Incident | None:
         with SessionLocal.begin() as session:
             record = session.get(
@@ -69,9 +77,27 @@ class IncidentRepository:
             validate_transition(current, status)
 
             record.status = status.value
+            session.add(IncidentHistory(
+                incident_id=incident_id,
+                previous_status=current.value,
+                new_status=status.value,
+                notes=notes
+            ))
             session.flush()
 
             return self._to_incident(record)
+
+    def get_history(self, incident_id: str) -> list[IncidentHistory] | None:
+        with SessionLocal() as session:
+            if session.get(IncidentRecord, incident_id) is None:
+                return None
+
+            query = (
+                select(IncidentHistory)
+                .where(IncidentHistory.incident_id == incident_id)
+                .order_by(IncidentHistory.id)
+            )
+            return list(session.scalars(query))
 
     @staticmethod
     def _to_incident(record: IncidentRecord) -> Incident:
