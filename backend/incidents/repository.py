@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from backend.database import SessionLocal
+from backend.incidents.lifecycle import IncidentStatus, validate_transition
 from backend.incidents.models import Incident
 from backend.incidents.tables import IncidentRecord
 
@@ -46,6 +47,29 @@ class IncidentRepository:
 
             if record is None:
                 return None
+
+            return self._to_incident(record)
+
+    def update_status(
+        self,
+        incident_id: str,
+        status: IncidentStatus
+    ) -> Incident | None:
+        with SessionLocal.begin() as session:
+            record = session.get(
+                IncidentRecord,
+                incident_id,
+                with_for_update=True
+            )
+
+            if record is None:
+                return None
+
+            current = IncidentStatus(record.status)
+            validate_transition(current, status)
+
+            record.status = status.value
+            session.flush()
 
             return self._to_incident(record)
 
